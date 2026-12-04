@@ -109,5 +109,39 @@ class InstallationDiscoveryTests(unittest.TestCase):
                 dev.locate_installation()
 
 
+class AccountProfileTests(unittest.TestCase):
+    def command(self, variables):
+        with mock.patch.dict(os.environ, variables, clear=True), mock.patch.object(
+            dev, "java_executable", return_value=Path("C:/jdk/bin/java.exe")
+        ):
+            return dev.make_command(Path("C:/game"), Path("C:/game/libraries"), [], True)
+
+    def test_mock_profile_default(self):
+        command = self.command({})
+        self.assertIn("-Dnwclient.dev=true", command)
+        self.assertNotIn("-Dnwclient.dev.account=true", command)
+        self.assertIn("--uuid 00000000000000000000000000000000", command)
+
+    def test_account_profile_keeps_token_out_of_command(self):
+        command = self.command({
+            "NWCLIENT_ACCOUNT_UUID": "12345678-1234-1234-1234-123456789abc",
+            "NWCLIENT_ACCESS_TOKEN": "synthetic-test-secret",
+        })
+        self.assertIn("-Dnwclient.dev.account=true", command)
+        self.assertIn("--uuid 12345678123412341234123456789abc", command)
+        self.assertIn("--accessToken 0", command)
+        self.assertNotIn("synthetic-test-secret", command)
+
+    def test_incomplete_or_invalid_credentials_are_rejected(self):
+        for variables in (
+            {"NWCLIENT_ACCESS_TOKEN": "synthetic"},
+            {"NWCLIENT_ACCOUNT_UUID": "12345678123412341234123456789abc"},
+            {"NWCLIENT_ACCOUNT_UUID": "invalid", "NWCLIENT_ACCESS_TOKEN": "synthetic"},
+        ):
+            with self.subTest(variables=variables):
+                with self.assertRaisesRegex(ValueError, "Set both"):
+                    self.command(variables)
+
+
 if __name__ == "__main__":
     unittest.main()
