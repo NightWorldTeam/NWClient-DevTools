@@ -341,3 +341,16 @@ general external filesystem watcher.
 
 Do not store Minecraft access tokens or expanded launch commands in committed
 configuration, CI logs, or shared scripts.
+
+## Cosmetic account development profiles (XAML framework branch)
+
+Use the feature/xaml-framework branches of Cosmetic, MinecraftApi and MinecraftApi.Runtime together. The default dev profile now enables a mock cosmetic catalog when neither account environment variable is set. It has 23 sample cards in each category and local-only selection. It does not authenticate to Minecraft or simulate the 3D cosmetic models.
+
+For real cosmetic account requests, configure **Run → Edit Configurations → NWClient - Start Debug JVM → Environment variables** (use Modify options if hidden). Keep the configuration local (disable Store as project file); do not put secrets in tracked .run files. Set:
+
+- NWCLIENT_ACCOUNT_UUID: the UUID of your own NightWorld account, with or without hyphens.
+- NWCLIENT_ACCESS_TOKEN: the current authorized NightWorld cosmetic access token.
+
+Both are required for this mode. Close the old game completely before switching, since the prelaunch task can reuse an existing JVM. Launch NWClient - Minecraft Debug as usual. The Python launcher passes the UUID to the game and selects the cosmetic account mode; the token is inherited in the process environment and read by NWCosmeticsProvider. Minecraft itself still uses the offline launch template with --accessToken 0: this is NOT authenticated multiplayer or a skin/authlib session. Do not use tokens from unrelated accounts or services. Do not share logs containing secrets. If the IDE does not expose environment variables for the Gradle configuration, set them in a private PowerShell session and run the IDE from that environment, or run the devDebugStart Gradle task in that session and attach the remote debugger. Remove both variables for mock mode.
+
+The debug game log is build/dev-logs/minecraft-debug.log. Catalog errors now report sanitized HTTP status or exception type rather than the request URI. No live NightWorld account requests are covered by this setup's automated tests.
