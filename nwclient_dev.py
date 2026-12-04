@@ -232,7 +232,15 @@ def make_command(game_root, libraries, staged, debug):
     xaml_option = '-Dnwclient.xaml.dir="' + str(WORKSPACE) + '"'
     if ' -cp "' not in command:
         raise ValueError("Cannot locate JVM classpath in dev launch template.")
-    command = command.replace(' -cp "', ' ' + xaml_option + ' -cp "', 1)
+    options = xaml_option + " -Dnwclient.dev=true"
+    account_uuid = os.environ.get("NWCLIENT_ACCOUNT_UUID", "").strip()
+    token = os.environ.get("NWCLIENT_ACCESS_TOKEN", "").strip()
+    if account_uuid or token:
+        if not re.fullmatch(r"[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", account_uuid) or not token:
+            raise ValueError("Set both NWCLIENT_ACCOUNT_UUID (valid UUID) and NWCLIENT_ACCESS_TOKEN.")
+        options += " -Dnwclient.dev.account=true"
+        command = command.replace("--uuid 00000000000000000000000000000000", "--uuid " + account_uuid.replace("-", ""), 1)
+    command = command.replace(' -cp "', ' ' + options + ' -cp "', 1)
     for placeholder, value in {
         "{java}": str(java_executable(game_root)),
         "{target}": str(STAGED),
