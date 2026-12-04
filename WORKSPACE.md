@@ -103,9 +103,9 @@ output; a different Gradle issue may be involved.
 
 | Directory | Branch for explicit updates | Pinned commit |
 | --- | --- | --- |
-| Cosmetic | new-architecture | 16418d77cbf9c3bb75321720abb747a950ece50c |
-| MinecraftApi | new-architecture | ffe626789382154f187fdc785e14f6f3340828e4 |
-| MinecraftApi.Runtime | experiment/unified-workspace-compat | 1b9acde093164cc8b8ec12c1faf76f2557492dd3 |
+| Cosmetic | new-architecture | c3727c032b367c817d0d04786cfe0ef49eb5d6bc |
+| MinecraftApi | new-architecture | 700419e7c88b5e1462401a5a309c6f8aa0c7da24 |
+| MinecraftApi.Runtime | experiment/unified-workspace-compat | 54dcedddb39adbed4571fdd94943052b33078daa |
 | LaunchLinker | new-architecture | 3fbb477c08a37140986b3212646784e5db929341 |
 | ReflectionTools | main | 9c2fa0ab48c3aacea24b352289d1269b2aaa8958 |
 
@@ -113,7 +113,8 @@ Submodules pin commits, **not moving branch tips**. Updates must be explicit:
 
 ```powershell
 git submodule update --init --recursive
-git submodule update --remote Cosmetic MinecraftApi MinecraftApi.Runtime LaunchLinker ReflectionTools
+git submodule update --remote Cosmetic MinecraftApi LaunchLinker ReflectionTools
+# Runtime: select a compatible commit explicitly; its configured branch may lag the workspace pin.
 git add Cosmetic MinecraftApi MinecraftApi.Runtime LaunchLinker ReflectionTools
 git commit -m "chore: update NWClient submodule pins"
 ```
@@ -336,15 +337,15 @@ general external filesystem watcher.
   child projects' Windows-only `postBuild` remapping, which is not optimized yet.
 - `devPrepare`, `devCheck`, `devRun` and `devDebug` now exist as experimental tasks. The
   existing `build.py` and `deploy.py` remain available but are not invoked
-  by these tasks. XML Live Reload is not implemented yet.
-- User testing confirmed `devClasses --rerun-tasks` and `devPrepare` succeeded. A real offline Minecraft launch is not yet verified.
+  by these tasks. XML source Hot Reload is available as described above.
+- User testing confirmed `devClasses --rerun-tasks` and `devPrepare` succeeded. An offline Minecraft debug launch was subsequently verified as described above.
 
 Do not store Minecraft access tokens or expanded launch commands in committed
 configuration, CI logs, or shared scripts.
 
 ## Cosmetic account development profiles (XAML framework branch)
 
-Use the feature/xaml-framework branches of Cosmetic, MinecraftApi and MinecraftApi.Runtime together. The default dev profile now enables a mock cosmetic catalog when neither account environment variable is set. It has 23 sample cards in each category and local-only selection. It does not authenticate to Minecraft or simulate the 3D cosmetic models.
+Use the workspace-pinned commits together; see Repository pins above. The default dev profile now enables a mock cosmetic catalog when neither account environment variable is set. It has 23 sample cards in each category and local-only selection. It does not authenticate to Minecraft or simulate the 3D cosmetic models.
 
 For real cosmetic account requests, configure **Run → Edit Configurations → NWClient - Start Debug JVM → Environment variables** (use Modify options if hidden). Keep the configuration local (disable Store as project file); do not put secrets in tracked .run files. Set:
 
@@ -354,3 +355,18 @@ For real cosmetic account requests, configure **Run → Edit Configurations → 
 Both are required for this mode. Close the old game completely before switching, since the prelaunch task can reuse an existing JVM. Launch NWClient - Minecraft Debug as usual. The Python launcher passes the UUID to the game and selects the cosmetic account mode; the token is inherited in the process environment and read by NWCosmeticsProvider. Minecraft itself still uses the offline launch template with --accessToken 0: this is NOT authenticated multiplayer or a skin/authlib session. Do not use tokens from unrelated accounts or services. Do not share logs containing secrets. If the IDE does not expose environment variables for the Gradle configuration, set them in a private PowerShell session and run the IDE from that environment, or run the devDebugStart Gradle task in that session and attach the remote debugger. Remove both variables for mock mode.
 
 The debug game log is build/dev-logs/minecraft-debug.log. Catalog errors now report sanitized HTTP status or exception type rather than the request URI. No live NightWorld account requests are covered by this setup's automated tests.
+
+## Vector rendering and GUI scale
+
+`MinecraftApi` separates logical layout coordinates from framebuffer raster pixels. `Path` accepts SVG path data (absolute and relative M/L/H/V/C/S/Q/T/A/Z), defaults to a 24 × 24 view box, and supports even-odd fill and rounded stroke joins/caps. It is not a complete SVG document renderer. Fill and stroke colors are ARGB. Geometry is rasterized with 4 × 4 coverage samples per raster pixel; cached spans are rebuilt when geometry, paint, layout size or effective raster dimensions change. The raster scale is capped at 8 per axis.
+
+`IDrawContext.getPixelScaleX/Y()` reports physical pixels per logical unit. Runtime `CanvasGraphics` includes both Minecraft GUI scale and the UI coordinate scale. `fillCoverage` receives ordered spans `[left, top, right, bottom, ARGB]` in raster coordinates; right and bottom are exclusive. The runtime converts these back to fractional logical coordinates and submits GUI quads. Legacy contexts default to scale 1 and integer rectangle drawing. Rounded rectangles also use framebuffer coverage.
+
+For regression testing, run from the workspace root:
+
+```powershell
+.\Cosmetic\gradlew.bat -p . :MinecraftApi:test --tests "*ShapeDrawingTest"
+.\Cosmetic\gradlew.bat -p . :Cosmetics:test --tests "*CosmeticSettingsScreenTest"
+```
+
+The existing tests cover path commands, holes, malformed input, coverage after scale changes and action icons without texture assets. For visual verification, open Cosmetics at several Minecraft GUI scale settings, resize the window, and inspect icon edges, rounded corners, clipping and click alignment. These manual checks are not replaced by the unit tests. Restart Minecraft after changes to renderer class structure.
